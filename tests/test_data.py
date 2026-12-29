@@ -1,0 +1,78 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from smogcast import data
+from smogcast.data import DataError, hourly_readings
+
+
+def raw(values, start="2024-01-01T00:00:00+05:00"):
+    stamps = pd.date_range(start, periods=len(values), freq="h")
+    return pd.DataFrame({"datetime": [s.isoformat() for s in stamps], "value": values})
+
+
+def test_failed_and_impossible_readings_become_gaps():
+    hourly = hourly_readings(raw([50.0, -999.0, 0.0, 5000.0, 61.0]))
+    assert hourly.isna().tolist() == [False, True, True, True, False]
+
+
+def test_a_real_smog_peak_is_kept():
+    assert hourly_readings(raw([900.0, 1100.0, 1050.0])).max() == 1100.0
+
+
+def test_a_stuck_monitor_is_blanked_but_a_short_plateau_is_not():
+    hourly = hourly_readings(raw([40.0] * 5 + [41.0] + [77.0] * 6 + [42.0]))
+    assert hourly.iloc[:6].notna().all()
+    assert hourly.iloc[6:12].isna().all()
+    assert hourly.iloc[12] == 42.0
+
+
+def test_utc_and_local_stamps_land_on_the_same_hour():
+    local = hourly_readings(raw([50.0, 60.0], "2024-01-01T05:00:00+05:00"))
+    utc = hourly_readings(raw([50.0, 60.0], "2024-01-01T00:00:00+00:00"))
+    pd.testing.assert_series_equal(local, utc)
+    assert local.index[0].hour == 5
+
+
+def test_duplicates_and_shuffled_rows_do_not_matter():
+    frame = raw([50.0, 60.0, 70.0])
+    messy = pd.concat([frame, frame.iloc[[1]]]).sample(frac=1, random_state=1)
+    pd.testing.assert_series_equal(hourly_readings(frame), hourly_readings(messy))
+
+
+@pytest.mark.parametrize(
+    ("frame", "message"),
+    [
+        (pd.DataFrame({"time": ["2024-01-01"], "value": [1.0]}), "missing columns: datetime"),
+        (pd.DataFrame({"datetime": [], "value": []}), "no readings"),
+        (pd.DataFrame({"datetime": ["yesterday"], "value": [1.0]}), "ISO 8601"),
+    ],
+)
+def test_bad_files_are_refused_with_a_reason(frame, message):
+    with pytest.raises(DataError, match=message):
+        hourly_readings(frame)
+
+
+def test_archive_listing_follows_every_page(monkeypatch):
+    pages = iter(
+        [
+            b"<Key>a.csv.gz</Key><NextContinuationToken>x&amp;y=</NextContinuationToken>",
+            b"<Key>b.csv.gz</Key>",
+        ]
+    )
+    urls = []
+
+    def fake(url, tries=4):
+        urls.append(url)
+        return next(pages)
+
+    monkeypatch.setattr(data, "_get", fake)
+    assert data._keys(1) == ["a.csv.gz", "b.csv.gz"]
+    assert "continuation-token=x%26y%3D" in urls[1]
+
+
+def test_weather_must_have_every_column(tmp_path):
+    path = tmp_path / "w.csv"
+    pd.DataFrame({"time": ["2024-01-01T00:00"], "temperature_2m": [np.nan]}).to_csv(path)
+    with pytest.raises(DataError, match="boundary_layer_height"):
+        data.load_weather(path)
