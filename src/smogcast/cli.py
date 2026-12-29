@@ -1,0 +1,136 @@
+"""Command line interface."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Annotated
+
+import joblib
+import pandas as pd
+import typer
+
+from smogcast import data, features
+from smogcast.evaluate import evaluate as run_evaluation
+from smogcast.evaluate import fit_forecaster, split
+from smogcast.models import BoostedModel
+
+app = typer.Typer(no_args_is_help=True, add_completion=False, help=__doc__)
+
+DataPath = Annotated[Path, typer.Option("--data", help="Folder written by `smogcast download`")]
+DEFAULT_DATA = Path("data")
+DEFAULT_MODEL = Path("models/smogcast.joblib")
+
+# The monitors stopped publishing to the archive in March 2025.
+FIRST_DAY, LAST_DAY = "2019-05-01", "2025-03-31"
+
+
+def _fail(message: str) -> typer.Exit:
+    typer.echo(message, err=True)
+    return typer.Exit(2)
+
+
+def _percent(chance: float) -> str:
+    """Whole percent, without ever printing 0% or 100% for something that is not certain."""
+    if chance < 0.01:
+        return "under 1%"
+    return "over 99%" if chance > 0.99 else f"{chance:.0%}"
+
+
+def _table(folder: Path) -> pd.DataFrame:
+    parts = []
+    for city in data.STATIONS:
+        readings, weather = folder / f"pm25_{city}.csv", folder / f"weather_{city}.csv"
+        for path in (readings, weather):
+            if not path.exists():
+                raise _fail(f"{path} not found. Run `smogcast download` first.")
+        parts.append(features.build(data.load_readings(readings), data.load_weather(weather), city))
+    return pd.concat(parts)
+
+
+@app.command()
+def download(folder: DataPath = DEFAULT_DATA) -> None:
+    """Fetch readings and weather for the four cities (about 7,300 small files)."""
+    for city, station in data.STATIONS.items():
+        data.download_readings(station, folder / f"pm25_{city}.csv")
+        data.download_weather(station, FIRST_DAY, LAST_DAY, folder / f"weather_{city}.csv")
+        typer.echo(f"{city}: done")
+
+
+@app.command()
+def evaluate(
+    folder: DataPath = DEFAULT_DATA,
+    out: Annotated[Path, typer.Option(help="Where to write the scores")] = Path(
+        "reports/scores.json"
+    ),
+) -> None:
+    """Score every model on 2024 and early 2025, which none of them has seen."""
+    report = run_evaluation(_table(folder))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    shown = ["model", "mae", "smog_mae", "rmse", "coverage", "brier"]
+    typer.echo(pd.DataFrame(report["models"])[shown].round(3).to_string(index=False))
+    for name, (low, high) in report["mae_gain_over_baseline_95pct"].items():
+        typer.echo(f"MAE saved by {name}: 95% interval {low:.2f} to {high:.2f}")
+    typer.echo(f"saved {out}")
+
+
+@app.command()
+def figure(
+    folder: DataPath = DEFAULT_DATA,
+    city: str = "lahore",
+    first: str = "2024-11-01",
+    last: str = "2024-11-30",
+    out: Path = Path("reports/lahore_november_2024.png"),
+) -> None:
+    """Draw forecasts against measurements for one episode. Needs `pip install -e ".[plot]"`."""
+    from smogcast.figure import draw
+
+    typer.echo(f"saved {draw(_table(folder), city, first, last, out)}")
+
+
+@app.command()
+def train(folder: DataPath = DEFAULT_DATA, out: Path = DEFAULT_MODEL) -> None:
+    """Fit the boosted model on every day available and save it.
+
+    The error spread comes from the last 15 months, forecast by a model that had not seen them.
+    """
+    before, calibration, test = split(_table(folder))
+    forecaster = fit_forecaster(BoostedModel, pd.concat([before, calibration]), test)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump(forecaster, out)
+    typer.echo(f"saved {out}, trained until {forecaster.trained_until}")
+
+
+@app.command()
+def forecast(
+    readings: Annotated[Path, typer.Argument(help="CSV with the columns datetime and value")],
+    city: Annotated[str, typer.Option(help=", ".join(data.STATIONS))],
+    weather: Annotated[
+        Path | None, typer.Option(help="Hourly weather in the format `download` writes")
+    ] = None,
+    model: Path = DEFAULT_MODEL,
+    coverage: Annotated[float, typer.Option(min=0.5, max=0.95, help="Share of days inside")] = 0.8,
+) -> None:
+    """Forecast tomorrow from your own hourly readings, as of the latest 6 pm in the file."""
+    if city not in data.STATIONS:
+        raise _fail(f"unknown city {city}; choose from {', '.join(data.STATIONS)}")
+    for path in (readings, model, *([weather] if weather else [])):
+        if not path.exists():
+            raise _fail(f"{path} not found")
+    try:
+        rows = features.latest(
+            data.load_readings(readings), data.load_weather(weather) if weather else None, city
+        )
+        result = joblib.load(model).forecast(rows, coverage).iloc[0]
+    except data.DataError as error:
+        raise _fail(str(error)) from error
+    typer.echo(
+        f"{result.city}, {result.day}: about {result.pm25:.0f} ug/m3 PM2.5, "
+        f"{coverage:.0%} range {result.low:.0f} to {result.high:.0f} ({result.band})"
+    )
+    typer.echo(f"chance of a very unhealthy day or worse: {_percent(result.chance_very_unhealthy)}")
+
+
+if __name__ == "__main__":
+    app()
