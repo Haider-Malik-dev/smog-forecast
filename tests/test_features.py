@@ -1,0 +1,69 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from smogcast import features
+from smogcast.data import DataError
+from tests.conftest import make_readings, make_weather
+
+
+@pytest.fixture
+def pm():
+    return make_readings("2024-01-01", "2024-01-31 23:00")
+
+
+def test_nothing_after_six_pm_reaches_the_features(pm):
+    weather = make_weather(pm.index)
+    day = pd.Timestamp("2024-01-20", tz=pm.index.tz)
+    evening = day - pd.Timedelta(hours=6)
+    before = features.build(pm, weather, "lahore").loc[day, features.FEATURES]
+
+    future_pm, future_weather = pm.copy(), weather.copy()
+    future_pm[pm.index >= evening] = 999.0
+    future_weather.loc[pm.index >= evening] = 999.0
+    changed = features.build(future_pm, future_weather, "lahore")
+    pd.testing.assert_series_equal(before, changed.loc[day, features.FEATURES])
+    # The same change must show up a day later, or this test would pass on constant features.
+    assert changed.loc[day + pd.Timedelta(days=1), "pm_high"] == 999.0
+
+
+def test_the_hour_before_six_pm_does_reach_them(pm):
+    day = pd.Timestamp("2024-01-20", tz=pm.index.tz)
+    last = day - pd.Timedelta(hours=7)
+    bumped = pm.copy()
+    bumped[last] += 300
+    before = features.build(pm, None, "lahore").loc[day, "pm_3h"]
+    assert features.build(bumped, None, "lahore").loc[day, "pm_3h"] == pytest.approx(before + 100)
+
+
+def test_the_target_is_the_calendar_day_after(pm):
+    rows = features.build(pm, None, "lahore")
+    day = pd.Timestamp("2024-01-20", tz=pm.index.tz)
+    assert rows.loc[day, "actual"] == pytest.approx(pm.loc["2024-01-20"].mean())
+
+
+def test_a_day_with_too_few_hours_has_no_target(pm):
+    gap = (pm.index >= "2024-01-20 00:00+05:00") & (pm.index < "2024-01-20 07:00+05:00")
+    rows = features.build(pm.mask(gap), None, "lahore")
+    assert np.isnan(rows.loc[pd.Timestamp("2024-01-20", tz=pm.index.tz), "actual"])
+
+
+def test_north_wind_averages_to_north_across_zero_degrees(pm):
+    weather = make_weather(pm.index)
+    weather["wind_speed_10m"] = 10.0
+    weather["wind_direction_10m"] = np.where(np.arange(len(pm)) % 2, 350.0, 10.0)
+    row = features.build(pm, weather, "lahore").iloc[-1]
+    assert row["wind_north"] == pytest.approx(10 * np.cos(np.deg2rad(10)))
+    assert row["wind_east"] == pytest.approx(0, abs=1e-9)
+
+
+def test_latest_forecasts_the_day_after_the_last_evening(pm):
+    until_five = pm[pm.index <= "2024-01-25 17:00+05:00"]
+    assert features.latest(until_five, None, "lahore").index[0].date().isoformat() == "2024-01-26"
+    until_four = pm[pm.index <= "2024-01-25 16:00+05:00"]
+    assert features.latest(until_four, None, "lahore").index[0].date().isoformat() == "2024-01-25"
+
+
+def test_latest_explains_a_file_that_is_too_short(pm):
+    with pytest.raises(DataError, match="at least 12 of the 24 hours"):
+        features.latest(pm.iloc[10:18], None, "lahore")
