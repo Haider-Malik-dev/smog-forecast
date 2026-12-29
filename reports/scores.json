@@ -1,0 +1,209 @@
+{
+  "days": {
+    "training": 3069,
+    "calibration": 954,
+    "test": 1265
+  },
+  "smog_season_days": 644,
+  "first_test_day": "2024-01-01",
+  "last_test_day": "2025-03-24",
+  "models": [
+    {
+      "model": "same as the last 24 hours",
+      "calibration_mae": 22.350272963750125,
+      "mae": 23.696439300015186,
+      "rmse": 40.91231842667874,
+      "bias": 0.11934424339680469,
+      "smog_mae": 34.95539141894599,
+      "coverage": 0.83399209486166,
+      "smog_coverage": 0.8385093167701864,
+      "width": 95.90681253441589,
+      "brier": 0.054973088713633135,
+      "alerts": {
+        "more_likely_than_not": {
+          "bad_days": 266,
+          "warned": 274,
+          "caught": 222,
+          "recall": 0.8345864661654135,
+          "precision": 0.8102189781021898
+        },
+        "cautious": {
+          "bad_days": 266,
+          "warned": 334,
+          "caught": 242,
+          "recall": 0.9097744360902256,
+          "precision": 0.7245508982035929
+        }
+      },
+      "caught_with_equal_warnings": 217,
+      "city_mae": {
+        "islamabad": 12.902938523213384,
+        "karachi": 13.638697558416332,
+        "lahore": 41.73455241391798,
+        "peshawar": 25.930339319984427
+      }
+    },
+    {
+      "model": "usual for the time of year",
+      "calibration_mae": 23.557208195693736,
+      "mae": 29.932432503797077,
+      "rmse": 55.000357166448836,
+      "bias": -12.210881124345986,
+      "smog_mae": 46.73551339435371,
+      "coverage": 0.7905138339920948,
+      "smog_coverage": 0.7313664596273292,
+      "width": 77.68138027182614,
+      "brier": 0.07246907909599773,
+      "alerts": {
+        "more_likely_than_not": {
+          "bad_days": 266,
+          "warned": 174,
+          "caught": 159,
+          "recall": 0.5977443609022557,
+          "precision": 0.9137931034482759
+        },
+        "cautious": {
+          "bad_days": 266,
+          "warned": 205,
+          "caught": 172,
+          "recall": 0.6466165413533834,
+          "precision": 0.8390243902439024
+        }
+      },
+      "caught_with_equal_warnings": 202,
+      "city_mae": {
+        "islamabad": 14.90554605281279,
+        "karachi": 15.748754651426735,
+        "lahore": 49.656338380123564,
+        "peshawar": 37.555393635125405
+      }
+    },
+    {
+      "model": "ridge regression",
+      "calibration_mae": 20.01730631564486,
+      "mae": 21.63206540297408,
+      "rmse": 38.796544259879866,
+      "bias": -7.346038095933883,
+      "smog_mae": 32.7386196941912,
+      "coverage": 0.8276679841897233,
+      "smog_coverage": 0.8260869565217391,
+      "width": 75.85144003141441,
+      "brier": 0.051003920167239536,
+      "alerts": {
+        "more_likely_than_not": {
+          "bad_days": 266,
+          "warned": 240,
+          "caught": 209,
+          "recall": 0.7857142857142857,
+          "precision": 0.8708333333333333
+        },
+        "cautious": {
+          "bad_days": 266,
+          "warned": 301,
+          "caught": 230,
+          "recall": 0.8646616541353384,
+          "precision": 0.7641196013289037
+        }
+      },
+      "caught_with_equal_warnings": 217,
+      "city_mae": {
+        "islamabad": 11.421754882748681,
+        "karachi": 11.771870121705701,
+        "lahore": 39.592079767168634,
+        "peshawar": 23.267593524262672
+      }
+    },
+    {
+      "model": "gradient boosting, no weather",
+      "calibration_mae": 19.540031443016407,
+      "mae": 21.538449931120805,
+      "rmse": 38.293697793648754,
+      "bias": -6.483697738526654,
+      "smog_mae": 32.24339008295019,
+      "coverage": 0.8007905138339921,
+      "smog_coverage": 0.7950310559006211,
+      "width": 74.6687351194368,
+      "brier": 0.049671672270277634,
+      "alerts": {
+        "more_likely_than_not": {
+          "bad_days": 266,
+          "warned": 229,
+          "caught": 201,
+          "recall": 0.7556390977443609,
+          "precision": 0.8777292576419214
+        },
+        "cautious": {
+          "bad_days": 266,
+          "warned": 276,
+          "caught": 226,
+          "recall": 0.849624060150376,
+          "precision": 0.8188405797101449
+        }
+      },
+      "caught_with_equal_warnings": 223,
+      "city_mae": {
+        "islamabad": 12.131432291184712,
+        "karachi": 11.730405179090779,
+        "lahore": 37.6374764480653,
+        "peshawar": 23.93506192125558
+      }
+    },
+    {
+      "model": "gradient boosting",
+      "calibration_mae": 18.75201729489476,
+      "mae": 20.758802597710655,
+      "rmse": 36.7354585827713,
+      "bias": -4.726208166743754,
+      "smog_mae": 31.330500782069745,
+      "coverage": 0.8181818181818182,
+      "smog_coverage": 0.8074534161490683,
+      "width": 71.81155345821524,
+      "brier": 0.04824536870105438,
+      "alerts": {
+        "more_likely_than_not": {
+          "bad_days": 266,
+          "warned": 235,
+          "caught": 207,
+          "recall": 0.7781954887218046,
+          "precision": 0.8808510638297873
+        },
+        "cautious": {
+          "bad_days": 266,
+          "warned": 278,
+          "caught": 229,
+          "recall": 0.8609022556390977,
+          "precision": 0.8237410071942446
+        }
+      },
+      "caught_with_equal_warnings": 225,
+      "city_mae": {
+        "islamabad": 11.376903926406388,
+        "karachi": 11.135990970156582,
+        "lahore": 36.23240594095012,
+        "peshawar": 23.507028281722704
+      }
+    }
+  ],
+  "mae_gain_over_baseline_95pct": {
+    "usual for the time of year": [
+      -11.487403512749648,
+      -1.90723970669994
+    ],
+    "ridge regression": [
+      -0.27427314122715063,
+      3.9228624986271563
+    ],
+    "gradient boosting, no weather": [
+      0.5344200767130728,
+      3.6605080564937635
+    ],
+    "gradient boosting": [
+      1.3730932500311512,
+      4.470268733574171
+    ]
+  },
+  "weather_gain_95pct": [
+    0.23712136961332717,
+    1.3818120537845564
+  ]
+}
