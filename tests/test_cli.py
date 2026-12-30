@@ -94,6 +94,24 @@ def test_a_missing_model_says_what_to_run(workspace, tmp_path):
     assert "smogcast train" in result.stderr
 
 
+def test_each_episode_gets_its_own_picture(workspace, tmp_path, monkeypatch):
+    drawn = []
+    monkeypatch.setattr("smogcast.figure.draw", lambda *args: drawn.append(args[-1]))
+    monkeypatch.chdir(tmp_path)
+    for more in ([], ["--city", "karachi", "--first", "2024-12-01", "--last", "2024-12-31"]):
+        result = runner.invoke(app, ["figure", "--data", str(workspace[0]), *more])
+        assert result.exit_code == 0, result.output
+    names = [path.as_posix() for path in drawn]
+    assert names == ["reports/lahore_november_2024.png", "reports/karachi_december_2024.png"]
+
+
+def test_a_picture_of_a_time_without_forecasts_is_refused(workspace, tmp_path):
+    args = ["figure", "--data", str(workspace[0]), "--first", "2023-11-01", "--last", "2023-11-30"]
+    result = runner.invoke(app, [*args, "--out", str(tmp_path / "x.png")])
+    assert result.exit_code == 2
+    assert "no measured days for lahore" in result.stderr
+
+
 @pytest.mark.parametrize("command", ["evaluate", "train"])
 def test_a_download_that_was_cut_short_is_explained(command, tmp_path):
     for city in data.STATIONS:

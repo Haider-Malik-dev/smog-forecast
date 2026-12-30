@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from smogcast.evaluate import fit_forecaster, split
+from smogcast.data import DataError
+from smogcast.evaluate import TEST_START, fit_forecaster, split
 from smogcast.models import ALERT_LEVEL, BoostedModel
 
 INK, MUTED, GRID = "#191919", "#666666", "#e7e7e7"
@@ -14,14 +15,20 @@ FORECAST, RANGE = "#257de0", "#cce3fd"
 
 
 def draw(table: pd.DataFrame, city: str, first: str, last: str, out: Path) -> Path:
+    before, calibration, test = split(table)
+    rows = test[test["city"] == city].loc[first:last]
+    if rows.empty:
+        raise DataError(
+            f"no measured days for {city} from {first} to {last}; "
+            f"the test period starts on {TEST_START}"
+        )
+
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.dates as mdates
     import matplotlib.pyplot as plt
 
-    before, calibration, test = split(table)
-    rows = test[test["city"] == city].loc[first:last]
     made = fit_forecaster(BoostedModel, before, calibration).forecast(rows)
     days = pd.to_datetime(made["day"])
 

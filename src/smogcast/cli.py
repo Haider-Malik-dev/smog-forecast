@@ -31,6 +31,11 @@ def _fail(message: str) -> typer.Exit:
     return typer.Exit(2)
 
 
+def _known(city: str) -> None:
+    if city not in data.STATIONS:
+        raise _fail(f"unknown city {city}; choose from {', '.join(data.STATIONS)}")
+
+
 def _read(load, path: Path):
     try:
         return load(path)
@@ -111,12 +116,20 @@ def figure(
     city: str = "lahore",
     first: str = "2024-11-01",
     last: str = "2024-11-30",
-    out: Path = Path("reports/lahore_november_2024.png"),
+    out: Annotated[
+        Path | None, typer.Option(help="Default: reports/<city>_<month>_<year>.png")
+    ] = None,
 ) -> None:
     """Draw forecasts against measurements for one episode. Needs `pip install -e ".[plot]"`."""
     from smogcast.figure import draw
 
-    typer.echo(f"saved {draw(_table(folder), city, first, last, out)}")
+    _known(city)
+    # Named after what it shows, so another episode does not replace the one in the README.
+    out = out or Path("reports") / f"{city}_{pd.Timestamp(first):%B_%Y}.png".lower()
+    try:
+        typer.echo(f"saved {draw(_table(folder), city, first, last, out)}")
+    except data.DataError as error:
+        raise _fail(str(error)) from error
 
 
 @app.command()
@@ -143,8 +156,7 @@ def forecast(
     coverage: Annotated[float, typer.Option(min=0.5, max=0.95, help="Share of days inside")] = 0.8,
 ) -> None:
     """Forecast tomorrow from your own hourly readings, as of the latest 6 pm in the file."""
-    if city not in data.STATIONS:
-        raise _fail(f"unknown city {city}; choose from {', '.join(data.STATIONS)}")
+    _known(city)
     for path in (readings, *([weather] if weather else [])):
         if not path.exists():
             raise _fail(f"{path} not found")
