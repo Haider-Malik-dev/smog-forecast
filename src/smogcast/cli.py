@@ -31,6 +31,20 @@ def _fail(message: str) -> typer.Exit:
     return typer.Exit(2)
 
 
+def _read(load, path: Path):
+    try:
+        return load(path)
+    except ValueError as error:  # DataError, and what pandas raises for a file it cannot parse
+        raise _fail(f"{path}: {error}") from error
+
+
+def _split(table: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    try:
+        return split(table)
+    except data.DataError as error:
+        raise _fail(f"{error}; the files from `smogcast download` may be cut short") from error
+
+
 def _percent(chance: float) -> str:
     """Whole percent, without ever printing 0% or 100% for something that is not certain."""
     if chance < 0.01:
@@ -45,7 +59,11 @@ def _table(folder: Path) -> pd.DataFrame:
         for path in (readings, weather):
             if not path.exists():
                 raise _fail(f"{path} not found. Run `smogcast download` first.")
-        parts.append(features.build(data.load_readings(readings), data.load_weather(weather), city))
+        parts.append(
+            features.build(
+                _read(data.load_readings, readings), _read(data.load_weather, weather), city
+            )
+        )
     return pd.concat(parts)
 
 
@@ -75,7 +93,9 @@ def evaluate(
     ),
 ) -> None:
     """Score every model on 2024 and early 2025, which none of them has seen."""
-    report = run_evaluation(_table(folder))
+    table = _table(folder)
+    _split(table)  # says what is missing before the long part starts
+    report = run_evaluation(table)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     shown = ["model", "mae", "smog_mae", "rmse", "coverage", "brier"]
@@ -105,7 +125,7 @@ def train(folder: DataPath = DEFAULT_DATA, out: Path = DEFAULT_MODEL) -> None:
 
     The error spread comes from the last 15 months, forecast by a model that had not seen them.
     """
-    before, calibration, test = split(_table(folder))
+    before, calibration, test = _split(_table(folder))
     forecaster = fit_forecaster(BoostedModel, pd.concat([before, calibration]), test)
     out.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(forecaster, out)
@@ -125,13 +145,15 @@ def forecast(
     """Forecast tomorrow from your own hourly readings, as of the latest 6 pm in the file."""
     if city not in data.STATIONS:
         raise _fail(f"unknown city {city}; choose from {', '.join(data.STATIONS)}")
-    for path in (readings, model, *([weather] if weather else [])):
+    for path in (readings, *([weather] if weather else [])):
         if not path.exists():
             raise _fail(f"{path} not found")
+    if not model.exists():
+        raise _fail(f"{model} not found. Run `smogcast train` first.")
+    pm = _read(data.load_readings, readings)
+    past_weather = _read(data.load_weather, weather) if weather else None
     try:
-        rows = features.latest(
-            data.load_readings(readings), data.load_weather(weather) if weather else None, city
-        )
+        rows = features.latest(pm, past_weather, city)
         result = joblib.load(model).forecast(rows, coverage).iloc[0]
     except data.DataError as error:
         raise _fail(str(error)) from error

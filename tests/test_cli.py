@@ -75,6 +75,34 @@ def test_evaluate_before_download_says_what_to_run(tmp_path):
     assert "smogcast download" in result.output
 
 
+@pytest.mark.parametrize("content", [b"", b"datetime,value\n", b"\xff\xfe\x00"])
+def test_a_readings_file_that_cannot_be_used_is_named(workspace, tmp_path, content):
+    path = tmp_path / "sensor.csv"
+    path.write_bytes(content)
+    result = runner.invoke(
+        app, ["forecast", str(path), "--city", "lahore", "--model", str(workspace[1])]
+    )
+    assert result.exit_code == 2
+    assert result.stderr.startswith(f"{path}: ")
+
+
+def test_a_missing_model_says_what_to_run(workspace, tmp_path):
+    readings = str(workspace[0] / "pm25_lahore.csv")
+    args = ["forecast", readings, "--city", "lahore", "--model", str(tmp_path / "none.joblib")]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 2
+    assert "smogcast train" in result.stderr
+
+
+@pytest.mark.parametrize("command", ["evaluate", "train"])
+def test_a_download_that_was_cut_short_is_explained(command, tmp_path):
+    for city in data.STATIONS:
+        write(tmp_path, city, make_readings("2022-06-01", "2022-07-15 23:00"))
+    result = runner.invoke(app, [command, "--data", str(tmp_path), "--out", str(tmp_path / "x")])
+    assert result.exit_code == 2
+    assert "no days in the calibration period" in result.stderr
+
+
 @pytest.mark.parametrize(
     ("chance", "text"), [(0.004, "under 1%"), (0.01, "1%"), (0.5, "50%"), (0.996, "over 99%")]
 )
