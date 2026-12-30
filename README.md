@@ -77,6 +77,13 @@ chance of a very unhealthy day or worse: over 99%
 on the readings and the season. A warning tells you when the forecast is for a day that has already
 passed, as in this example, and when the weather file does not cover the day before it.
 
+With `--json` the same forecast is one object for a script. The chance is a number there, so you can
+warn at 33% or any other level from the table above:
+
+```
+{"day": "2024-12-19", "city": "lahore", "pm25": 291.2, "low": 196.2, "high": 438.7, "band": "hazardous", "chance_very_unhealthy": 0.997, "coverage": 0.8, "issued": "2024-12-18T18:00:00+05:00"}
+```
+
 ## How it works
 
 | Module | Responsibility |

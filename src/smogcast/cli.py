@@ -162,6 +162,7 @@ def forecast(
     ] = None,
     model: Path = DEFAULT_MODEL,
     coverage: Annotated[float, typer.Option(min=0.5, max=0.95, help="Share of days inside")] = 0.8,
+    as_json: Annotated[bool, typer.Option("--json", help="One JSON object, for a script")] = False,
 ) -> None:
     """Forecast tomorrow from your own hourly readings, as of the latest 6 pm in the file."""
     _known(city)
@@ -182,6 +183,12 @@ def forecast(
     if result.day < _today():
         evening = rows.index[0] - pd.Timedelta(days=1)
         _warn(f"this day has passed; the last usable 6 pm in the file is on {evening:%Y-%m-%d}")
+    if as_json:
+        issued = rows.index[0] - pd.Timedelta(hours=24 - features.ISSUE_HOUR)
+        typer.echo(
+            json.dumps({**result.to_dict(), "coverage": coverage, "issued": issued.isoformat()})
+        )
+        return
     typer.echo(
         f"{result.city}, {result.day}: about {result.pm25:.0f} ug/m3 PM2.5, "
         f"{coverage:.0%} range {result.low:.0f} to {result.high:.0f} ({result.band})"

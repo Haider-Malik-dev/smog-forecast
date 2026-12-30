@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from typer.testing import CliRunner
 
@@ -36,6 +38,20 @@ def test_forecast_names_the_day_and_the_range(workspace):
     assert result.exit_code == 0, result.output
     assert "lahore, 2024-04-01: about" in result.output
     assert "chance of a very unhealthy day" in result.output
+
+
+def test_json_carries_the_same_forecast(workspace):
+    folder, model = workspace
+    args = ["forecast", str(folder / "pm25_lahore.csv"), "--city", "lahore", "--model", str(model)]
+    made = json.loads(runner.invoke(app, [*args, "--json"]).stdout)
+    assert made["day"] == "2024-04-01"
+    assert made["issued"] == "2024-03-31T18:00:00+05:00"
+    assert made["low"] < made["pm25"] < made["high"]
+    assert 0 < made["chance_very_unhealthy"] < 1
+    text = runner.invoke(app, args).stdout
+    assert f"about {made['pm25']:.0f} ug/m3" in text
+    assert f"{made['coverage']:.0%} range {made['low']:.0f} to {made['high']:.0f}" in text
+    assert f"({made['band']})" in text
 
 
 @pytest.mark.parametrize(("today", "warned"), [("2024-04-01", False), ("2024-04-02", True)])
