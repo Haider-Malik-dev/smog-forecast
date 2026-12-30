@@ -139,10 +139,18 @@ def hourly_readings(raw: pd.DataFrame) -> pd.Series:
         raise DataError(f"missing columns: {', '.join(sorted(missing))}")
     if raw.empty:
         raise DataError("the file has no readings")
+    # Pandas would take a local time without an offset for UTC and move the day by five hours.
+    text = raw["datetime"].astype(str)
+    bare = ~text.str.contains(r"[T ]\d{2}.*(?:Z|[+-]\d{2}(?::?\d{2})?)$")
+    if bare.any():
+        example = "2024-12-18T17:00+05:00"
+        raise DataError(
+            f"datetime needs a time and an offset, like {example}: {text[bare].iloc[0]!r}"
+        )
     try:
         stamps = pd.to_datetime(raw["datetime"], utc=True, format="ISO8601")
     except ValueError as error:
-        raise DataError(f"datetime must be ISO 8601 with an offset: {error}") from error
+        raise DataError(f"datetime must be ISO 8601: {error}") from error
     values = pd.to_numeric(raw["value"], errors="coerce")
     values = values.where((values > LOWEST) & (values < HIGHEST))
     series = pd.Series(values.to_numpy(), index=stamps.dt.tz_convert(TIMEZONE)).sort_index()

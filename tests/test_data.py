@@ -34,6 +34,20 @@ def test_utc_and_local_stamps_land_on_the_same_hour():
     assert local.index[0].hour == 5
 
 
+@pytest.mark.parametrize("stamp", ["2024-12-18T17:00:00", "2024-12-18 17:00", "2024-12-18"])
+def test_a_time_without_an_offset_is_not_taken_for_utc(stamp):
+    frame = raw([50.0, 60.0], "2024-12-18T16:00:00+05:00")
+    frame.loc[1, "datetime"] = stamp
+    with pytest.raises(DataError, match=f"needs a time and an offset.*'{stamp}'"):
+        hourly_readings(frame)
+
+
+@pytest.mark.parametrize("stamp", ["2024-12-18T12:00:00Z", "2024-12-18 17:00+0500"])
+def test_other_ways_to_write_an_offset_are_read(stamp):
+    hourly = hourly_readings(pd.DataFrame({"datetime": [stamp], "value": [50.0]}))
+    assert hourly.index[0].isoformat() == "2024-12-18T17:00:00+05:00"
+
+
 def test_duplicates_and_shuffled_rows_do_not_matter():
     frame = raw([50.0, 60.0, 70.0])
     messy = pd.concat([frame, frame.iloc[[1]]]).sample(frac=1, random_state=1)
@@ -45,7 +59,8 @@ def test_duplicates_and_shuffled_rows_do_not_matter():
     [
         (pd.DataFrame({"time": ["2024-01-01"], "value": [1.0]}), "missing columns: datetime"),
         (pd.DataFrame({"datetime": [], "value": []}), "no readings"),
-        (pd.DataFrame({"datetime": ["yesterday"], "value": [1.0]}), "ISO 8601"),
+        (pd.DataFrame({"datetime": ["yesterday"], "value": [1.0]}), "offset.*'yesterday'"),
+        (pd.DataFrame({"datetime": ["18/12/2024 17:00+05:00"], "value": [1.0]}), "ISO 8601"),
     ],
 )
 def test_bad_files_are_refused_with_a_reason(frame, message):
