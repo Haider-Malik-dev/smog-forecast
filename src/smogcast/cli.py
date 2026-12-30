@@ -128,7 +128,7 @@ def figure(
         Path | None, typer.Option(help="Default: reports/<city>_<month>_<year>.png")
     ] = None,
 ) -> None:
-    """Draw forecasts against measurements for one episode. Needs `pip install -e ".[plot]"`."""
+    """Draw forecasts against measurements for one episode. Needs matplotlib, see the README."""
     from smogcast.figure import draw
 
     _known(city)
