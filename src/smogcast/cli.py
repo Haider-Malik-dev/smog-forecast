@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from http.client import HTTPException
 from pathlib import Path
 from typing import Annotated
 
@@ -50,10 +51,19 @@ def _table(folder: Path) -> pd.DataFrame:
 
 @app.command()
 def download(folder: DataPath = DEFAULT_DATA) -> None:
-    """Fetch readings and weather for the four cities (about 7,300 small files)."""
+    """Fetch readings and weather for the four cities. Files that are already there are kept."""
     for city, station in data.STATIONS.items():
-        data.download_readings(station, folder / f"pm25_{city}.csv")
-        data.download_weather(station, FIRST_DAY, LAST_DAY, folder / f"weather_{city}.csv")
+        readings, weather = folder / f"pm25_{city}.csv", folder / f"weather_{city}.csv"
+        try:
+            if not readings.exists():
+                data.download_readings(station, readings)
+            if not weather.exists():
+                data.download_weather(station, FIRST_DAY, LAST_DAY, weather)
+        except (OSError, HTTPException, data.DataError) as error:
+            raise _fail(
+                f"{city}: download failed: {error}\n"
+                "Run `smogcast download` again to go on; finished files are kept."
+            ) from error
         typer.echo(f"{city}: done")
 
 

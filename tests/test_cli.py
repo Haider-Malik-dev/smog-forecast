@@ -46,6 +46,29 @@ def test_unknown_city_lists_the_known_ones(workspace):
     assert "lahore, karachi" in result.output
 
 
+def test_download_goes_on_where_it_stopped(tmp_path, monkeypatch):
+    fetched, online = [], False
+
+    def readings(station, dest):
+        if station.city == "karachi" and not online:
+            raise ConnectionResetError("connection lost")
+        fetched.append(dest.name)
+        return data._write(make_readings("2024-01-01", "2024-01-02").to_frame(), dest)
+
+    monkeypatch.setattr(data, "download_readings", readings)
+    monkeypatch.setattr(data, "download_weather", lambda s, first, last, dest: readings(s, dest))
+    args = ["download", "--data", str(tmp_path)]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 2
+    assert "karachi: download failed: connection lost" in result.stderr
+    assert fetched == ["pm25_lahore.csv", "weather_lahore.csv"]
+
+    online = True
+    assert runner.invoke(app, args).exit_code == 0
+    assert len(fetched) == len(set(fetched)) == 2 * len(data.STATIONS)
+    assert not list(tmp_path.glob("*.part"))
+
+
 def test_evaluate_before_download_says_what_to_run(tmp_path):
     result = runner.invoke(app, ["evaluate", "--data", str(tmp_path)])
     assert result.exit_code == 2

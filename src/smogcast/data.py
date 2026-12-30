@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import csv
 import gzip
+import http.client
 import io
 import json
 import re
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -67,7 +67,8 @@ def _get(url: str, tries: int = 4) -> bytes:
         try:
             with urllib.request.urlopen(url, timeout=60) as response:
                 return response.read()
-        except (urllib.error.URLError, TimeoutError):
+        # OSError covers a refused connection, a timeout and one that drops while reading.
+        except (OSError, http.client.HTTPException):
             if attempt == tries - 1:
                 raise
             time.sleep(2**attempt)
@@ -103,12 +104,7 @@ def download_readings(station: Station, dest: Path, workers: int = 16) -> Path:
         ]
     if not rows:
         raise DataError(f"the archive has no PM2.5 readings for {station.city}")
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    with dest.open("w", newline="", encoding="utf-8") as out:
-        writer = csv.writer(out, lineterminator="\n")
-        writer.writerow(["datetime", "value"])
-        writer.writerows(rows)
-    return dest
+    return _write(pd.DataFrame(rows, columns=["datetime", "value"]), dest)
 
 
 def download_weather(station: Station, start: str, end: str, dest: Path) -> Path:
@@ -121,9 +117,15 @@ def download_weather(station: Station, start: str, end: str, dest: Path) -> Path
         "timezone": TIMEZONE,
     }
     body = _get(WEATHER + "?" + urllib.parse.urlencode(query))
+    return _write(pd.DataFrame(json.loads(body)["hourly"]), dest)
+
+
+def _write(frame: pd.DataFrame, dest: Path) -> Path:
+    """Give the file its name only once it is complete, so a file that exists can be trusted."""
     dest.parent.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame(json.loads(body)["hourly"]).to_csv(dest, index=False, lineterminator="\n")
-    return dest
+    partial = dest.with_suffix(".part")
+    frame.to_csv(partial, index=False, lineterminator="\n")
+    return partial.replace(dest)
 
 
 def _blank_stuck(hourly: pd.Series) -> pd.Series:

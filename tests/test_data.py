@@ -1,3 +1,6 @@
+import io
+from http.client import IncompleteRead
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -66,6 +69,29 @@ def test_duplicates_and_shuffled_rows_do_not_matter():
 def test_bad_files_are_refused_with_a_reason(frame, message):
     with pytest.raises(DataError, match=message):
         hourly_readings(frame)
+
+
+class Dropped:
+    """A response whose connection breaks while the body is read."""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def read(self):
+        raise self.error
+
+
+@pytest.mark.parametrize("error", [ConnectionResetError("reset"), IncompleteRead(b"half")])
+def test_a_connection_that_drops_halfway_is_tried_again(monkeypatch, error):
+    broken = Dropped()
+    broken.error = error
+    answers = iter([broken, io.BytesIO(b"whole")])
+    monkeypatch.setattr(data.urllib.request, "urlopen", lambda url, timeout: next(answers))
+    monkeypatch.setattr(data.time, "sleep", lambda seconds: None)
+    assert data._get("https://example.com/file") == b"whole"
 
 
 def test_archive_listing_follows_every_page(monkeypatch):
