@@ -74,7 +74,8 @@ chance of a very unhealthy day or worse: over 99%
 ```
 
 `--weather` accepts hourly weather in the format `download` writes. Without it the model falls back
-on the readings and the season.
+on the readings and the season. A warning tells you when the forecast is for a day that has already
+passed, as in this example, and when the weather file does not cover the day before it.
 
 ## How it works
 

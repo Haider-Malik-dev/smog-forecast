@@ -31,6 +31,14 @@ def _fail(message: str) -> typer.Exit:
     return typer.Exit(2)
 
 
+def _warn(message: str) -> None:
+    typer.echo(f"warning: {message}", err=True)
+
+
+def _today() -> str:
+    return pd.Timestamp.now(data.TIMEZONE).date().isoformat()
+
+
 def _known(city: str) -> None:
     if city not in data.STATIONS:
         raise _fail(f"unknown city {city}; choose from {', '.join(data.STATIONS)}")
@@ -169,6 +177,11 @@ def forecast(
         result = joblib.load(model).forecast(rows, coverage).iloc[0]
     except data.DataError as error:
         raise _fail(str(error)) from error
+    if weather and rows[features.WEATHER_FEATURES].isna().all(axis=None):
+        _warn(f"{weather} has nothing for the day before this forecast, so it was not used")
+    if result.day < _today():
+        evening = rows.index[0] - pd.Timedelta(days=1)
+        _warn(f"this day has passed; the last usable 6 pm in the file is on {evening:%Y-%m-%d}")
     typer.echo(
         f"{result.city}, {result.day}: about {result.pm25:.0f} ug/m3 PM2.5, "
         f"{coverage:.0%} range {result.low:.0f} to {result.high:.0f} ({result.band})"

@@ -38,6 +38,28 @@ def test_forecast_names_the_day_and_the_range(workspace):
     assert "chance of a very unhealthy day" in result.output
 
 
+@pytest.mark.parametrize(("today", "warned"), [("2024-04-01", False), ("2024-04-02", True)])
+def test_a_forecast_for_a_day_that_has_passed_says_so(workspace, monkeypatch, today, warned):
+    folder, model = workspace
+    monkeypatch.setattr("smogcast.cli._today", lambda: today)
+    args = ["forecast", str(folder / "pm25_lahore.csv"), "--city", "lahore", "--model", str(model)]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0
+    assert ("this day has passed" in result.stderr) is warned
+    assert "2024-03-31" in result.stderr or not warned
+
+
+def test_weather_from_another_time_is_not_ignored_in_silence(workspace, tmp_path):
+    folder, model = workspace
+    write(tmp_path, "lahore", make_readings("2023-03-01", "2023-03-31 23:00"))
+    args = ["forecast", str(folder / "pm25_lahore.csv"), "--city", "lahore", "--model", str(model)]
+    right = runner.invoke(app, [*args, "--weather", str(folder / "weather_lahore.csv")])
+    wrong = runner.invoke(app, [*args, "--weather", str(tmp_path / "weather_lahore.csv")])
+    assert "was not used" not in right.stderr
+    assert "weather_lahore.csv has nothing for the day before" in wrong.stderr
+    assert wrong.stdout == runner.invoke(app, args).stdout
+
+
 def test_unknown_city_lists_the_known_ones(workspace):
     folder, model = workspace
     args = ["forecast", str(folder / "pm25_lahore.csv"), "--city", "multan", "--model", str(model)]

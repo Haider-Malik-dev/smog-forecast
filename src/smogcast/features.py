@@ -92,6 +92,8 @@ def build(pm: pd.Series, weather: pd.DataFrame | None, city: str) -> pd.DataFram
     if weather is None:
         table[WEATHER_FEATURES] = np.nan
     else:
+        # Files joined end to end often share a few hours. Keep the later copy of each.
+        weather = weather[~weather.index.duplicated(keep="last")]
         table = table.join(_weather_features(weather.reindex(pm.index)))
     evenings = table[table.index.hour == ISSUE_HOUR]
     target = evenings.index.normalize() + pd.DateOffset(days=1)
@@ -112,7 +114,7 @@ def build(pm: pd.Series, weather: pd.DataFrame | None, city: str) -> pd.DataFram
 def latest(pm: pd.Series, weather: pd.DataFrame | None, city: str) -> pd.DataFrame:
     """The row for the day after the last 6 pm the readings reach.
 
-    An old file gives an old forecast, so the caller should show the day it is for.
+    An old file gives an old forecast, so the caller has to check the day it is for.
     """
     measured = pm.dropna()
     if measured.empty:

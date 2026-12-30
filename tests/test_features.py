@@ -57,6 +57,14 @@ def test_north_wind_averages_to_north_across_zero_degrees(pm):
     assert row["wind_east"] == pytest.approx(0, abs=1e-9)
 
 
+def test_weather_files_that_overlap_can_be_joined(pm):
+    weather = make_weather(pm.index)
+    joined = pd.concat([weather, weather.tail(48)])
+    pd.testing.assert_frame_equal(
+        features.build(pm, joined, "lahore"), features.build(pm, weather, "lahore")
+    )
+
+
 def test_latest_forecasts_the_day_after_the_last_evening(pm):
     until_five = pm[pm.index <= "2024-01-25 17:00+05:00"]
     assert features.latest(until_five, None, "lahore").index[0].date().isoformat() == "2024-01-26"
