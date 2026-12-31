@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from http.client import HTTPException
 from pathlib import Path
 from typing import Annotated
@@ -14,11 +15,12 @@ import typer
 from smogcast import data, features
 from smogcast.evaluate import evaluate as run_evaluation
 from smogcast.evaluate import fit_forecaster, split
-from smogcast.models import BoostedModel
+from smogcast.models import BoostedModel, Forecaster
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help=__doc__)
 
 DataPath = Annotated[Path, typer.Option("--data", help="Folder written by `smogcast download`")]
+Day = Annotated[datetime, typer.Option(formats=["%Y-%m-%d"])]
 DEFAULT_DATA = Path("data")
 DEFAULT_MODEL = Path("models/smogcast.joblib")
 
@@ -47,8 +49,22 @@ def _known(city: str) -> None:
 def _read(load, path: Path):
     try:
         return load(path)
-    except ValueError as error:  # DataError, and what pandas raises for a file it cannot parse
+    # DataError, what pandas raises for a file it cannot parse, and Windows for a folder.
+    except (ValueError, OSError) as error:
         raise _fail(f"{path}: {error}") from error
+
+
+def _open_model(path: Path) -> Forecaster:
+    if not path.exists():
+        raise _fail(f"{path} not found. Run `smogcast train` first.")
+    try:
+        # joblib files run code when loaded. Only open models you trained yourself.
+        model = joblib.load(path)
+    except Exception as error:  # a file that is cut short or not a model can raise anything
+        raise _fail(f"{path} is not a readable model. Run `smogcast train` again.") from error
+    if not isinstance(model, Forecaster):
+        raise _fail(f"{path} holds something other than a forecaster. Run `smogcast train` again.")
+    return model
 
 
 def _split(table: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
@@ -135,8 +151,8 @@ def evaluate(
 def figure(
     folder: DataPath = DEFAULT_DATA,
     city: str = "lahore",
-    first: str = "2024-11-01",
-    last: str = "2024-11-30",
+    first: Day = "2024-11-01",
+    last: Day = "2024-11-30",
     out: Annotated[
         Path | None, typer.Option(help="Default: reports/<city>_<month>_<year>.png")
     ] = None,
@@ -146,9 +162,10 @@ def figure(
 
     _known(city)
     # Named after what it shows, so another episode does not replace the one in the README.
-    out = out or Path("reports") / f"{city}_{pd.Timestamp(first):%B_%Y}.png".lower()
+    out = out or Path("reports") / f"{city}_{first:%B_%Y}.png".lower()
+    days = (day.date().isoformat() for day in (first, last))
     try:
-        typer.echo(f"saved {draw(_table(folder), city, first, last, out)}")
+        typer.echo(f"saved {draw(_table(folder), city, *days, out)}")
     except data.DataError as error:
         raise _fail(str(error)) from error
 
@@ -162,7 +179,10 @@ def train(folder: DataPath = DEFAULT_DATA, out: Path = DEFAULT_MODEL) -> None:
     before, calibration, test = _split(_table(folder))
     forecaster = fit_forecaster(BoostedModel, pd.concat([before, calibration]), test)
     out.parent.mkdir(parents=True, exist_ok=True)
-    joblib.dump(forecaster, out)
+    # Renamed only once it is complete, so stopping here leaves the model of last time.
+    partial = out.with_name(out.name + ".part")
+    joblib.dump(forecaster, partial)
+    partial.replace(out)
     typer.echo(f"saved {out}, trained until {forecaster.trained_until}")
 
 
@@ -187,15 +207,14 @@ def forecast(
     for path in (readings, *([weather] if weather else [])):
         if not path.exists():
             raise _fail(f"{path} not found")
-    if not model.exists():
-        raise _fail(f"{model} not found. Run `smogcast train` first.")
+    forecaster = _open_model(model)
     pm = _read(data.load_readings, readings)
     past_weather = _read(data.load_weather, weather) if weather else None
     try:
         if fetch_weather:
             past_weather = _look_up_weather(pm, city)
         rows = features.latest(pm, past_weather, city)
-        result = joblib.load(model).forecast(rows, coverage).iloc[0]
+        result = forecaster.forecast(rows, coverage).iloc[0]
     except data.DataError as error:
         raise _fail(str(error)) from error
     if weather and rows[features.WEATHER_FEATURES].isna().all(axis=None):

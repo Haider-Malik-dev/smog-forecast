@@ -1,6 +1,8 @@
 import json
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import joblib
 import pandas as pd
 import pytest
 from typer.testing import CliRunner
@@ -165,6 +167,51 @@ def test_a_missing_model_says_what_to_run(workspace, tmp_path):
     result = runner.invoke(app, args)
     assert result.exit_code == 2
     assert "smogcast train" in result.stderr
+
+
+@pytest.mark.parametrize("content", ["cut short", b"", b"not a model", "something else"])
+def test_a_model_file_that_cannot_be_used_is_named(workspace, tmp_path, content):
+    path = tmp_path / "model.joblib"
+    if content == "cut short":
+        path.write_bytes(workspace[1].read_bytes()[:20_000])
+    elif content == "something else":
+        joblib.dump({"city": "lahore"}, path)
+    else:
+        path.write_bytes(content)
+    readings = str(workspace[0] / "pm25_lahore.csv")
+    result = runner.invoke(app, ["forecast", readings, "--city", "lahore", "--model", str(path)])
+    assert result.exit_code == 2
+    assert result.stderr.startswith(f"{path} ")
+    assert "smogcast train" in result.stderr
+
+
+def test_training_that_is_stopped_keeps_the_old_model(workspace, tmp_path, monkeypatch):
+    path = tmp_path / "model.joblib"
+    path.write_bytes(b"the old model")
+
+    def stopped(model, target):
+        Path(target).write_bytes(b"half")
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("smogcast.cli.joblib.dump", stopped)
+    monkeypatch.setattr("smogcast.cli.fit_forecaster", lambda *args: None)
+    runner.invoke(app, ["train", "--data", str(workspace[0]), "--out", str(path)])
+    assert path.read_bytes() == b"the old model"
+
+
+def test_a_folder_given_as_readings_is_named(workspace):
+    folder, model = workspace
+    args = ["forecast", str(folder), "--city", "lahore", "--model", str(model)]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 2
+    assert result.stderr.startswith(f"{folder}: ")
+
+
+@pytest.mark.parametrize("first", ["november", "2024-13-01"])
+def test_a_mistyped_day_for_the_picture_is_named(workspace, first):
+    result = runner.invoke(app, ["figure", "--data", str(workspace[0]), "--first", first])
+    assert result.exit_code == 2
+    assert first in result.stderr
 
 
 def test_each_episode_gets_its_own_picture(workspace, tmp_path, monkeypatch):
