@@ -86,6 +86,9 @@ season, which the last row of the first table measures. A warning tells you when
 a day that has already passed, as in this example, and when the weather file does not cover the day
 before it.
 
+Readings from the future are refused, because then every hour is off: local time written with a `Z`
+is the usual reason. Those from before 2000, when a sensor has lost its clock, are left out.
+
 With `--json` the same forecast is one object for a script. The chance is a number there, so you can
 warn at 33% or any other level from the table above:
 

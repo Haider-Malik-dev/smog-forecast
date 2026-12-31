@@ -51,6 +51,24 @@ def test_other_ways_to_write_an_offset_are_read(stamp):
     assert hourly.index[0].isoformat() == "2024-12-18T17:00:00+05:00"
 
 
+def test_local_time_sold_as_utc_is_noticed(monkeypatch):
+    monkeypatch.setattr(data, "_now", lambda: pd.Timestamp("2024-12-18T17:30:00+05:00"))
+    right = raw([50.0, 60.0], "2024-12-18T16:00:00+05:00")
+    assert len(hourly_readings(right)) == 2
+    wrong = right.assign(datetime=right["datetime"].str.replace("+05:00", "Z"))
+    with pytest.raises(DataError, match=r"in the future: '2024-12-18T16:00:00Z'.*offset"):
+        hourly_readings(wrong)
+
+
+@pytest.mark.parametrize("lost", ["0001-01-01T00:00:00Z", "1970-01-01T00:00:00Z"])
+def test_readings_of_a_sensor_without_a_clock_are_left_out(lost):
+    good = raw([50.0, 60.0])
+    messy = pd.concat([pd.DataFrame({"datetime": [lost], "value": [900.0]}), good])
+    pd.testing.assert_series_equal(hourly_readings(messy), hourly_readings(good))
+    with pytest.raises(DataError, match="before 2000"):
+        hourly_readings(messy.head(1))
+
+
 def test_duplicates_and_shuffled_rows_do_not_matter():
     frame = raw([50.0, 60.0, 70.0])
     messy = pd.concat([frame, frame.iloc[[1]]]).sample(frac=1, random_state=1)

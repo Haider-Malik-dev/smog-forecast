@@ -38,6 +38,9 @@ LOWEST, HIGHEST = 0.0, 1985.0
 # A monitor that repeats one value for this many hours is stuck, not measuring still air.
 STUCK_HOURS = 6
 
+# A sensor that lost its clock starts again at 1970 or 2000. Those readings belong to no known day.
+EARLIEST = pd.Timestamp("2000-01-02", tz="UTC")
+
 # The local hour at which a forecast is made.
 ISSUE_HOUR = 18
 
@@ -136,6 +139,10 @@ def _write(frame: pd.DataFrame, dest: Path) -> Path:
     return partial.replace(dest)
 
 
+def _now() -> pd.Timestamp:
+    return pd.Timestamp.now("UTC")
+
+
 def _blank_stuck(hourly: pd.Series) -> pd.Series:
     """Blank the runs of one repeated value, each hour judged by the first 6 pm after it.
 
@@ -150,7 +157,10 @@ def _blank_stuck(hourly: pd.Series) -> pd.Series:
 
 
 def hourly_readings(raw: pd.DataFrame) -> pd.Series:
-    """One value per hour in local time. Failed, impossible and stuck readings become gaps."""
+    """One value per hour in local time. Failed, impossible and stuck readings become gaps.
+
+    Readings from before 2000 are left out, and one from the future is refused.
+    """
     missing = {"datetime", "value"} - set(raw.columns)
     if missing:
         raise DataError(f"missing columns: {', '.join(sorted(missing))}")
@@ -168,6 +178,15 @@ def hourly_readings(raw: pd.DataFrame) -> pd.Series:
         stamps = pd.to_datetime(raw["datetime"], utc=True, format="ISO8601")
     except ValueError as error:
         raise DataError(f"datetime must be ISO 8601: {error}") from error
+    # Local time written with a Z lands five hours ahead. Every hour would then be the wrong one.
+    ahead = stamps > _now() + pd.Timedelta(hours=1)
+    if ahead.any():
+        raise DataError(
+            f"datetime is in the future: {text[ahead].iloc[0]!r}; check the offset and the clock"
+        )
+    raw, stamps = raw[stamps >= EARLIEST], stamps[stamps >= EARLIEST]
+    if raw.empty:
+        raise DataError(f"every reading is from before {EARLIEST.year}; check the clock")
     values = pd.to_numeric(raw["value"], errors="coerce")
     values = values.where((values > LOWEST) & (values < HIGHEST))
     series = pd.Series(values.to_numpy(), index=stamps.dt.tz_convert(TIMEZONE)).sort_index()
