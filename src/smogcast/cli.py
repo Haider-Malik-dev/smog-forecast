@@ -58,6 +58,19 @@ def _split(table: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFram
         raise _fail(f"{error}; the files from `smogcast download` may be cut short") from error
 
 
+def _look_up_weather(pm: pd.Series, city: str) -> pd.DataFrame:
+    """The weather of the evening the forecast is made and the three days before it."""
+    evening = features.latest(pm, None, city).index[0] - pd.Timedelta(days=1)
+    first, last = ((evening - pd.Timedelta(days=n)).date().isoformat() for n in (3, 0))
+    try:
+        return data.hourly_weather(data.fetch_weather(data.STATIONS[city], first, last))
+    except (OSError, HTTPException) as error:
+        raise _fail(
+            f"no weather from Open-Meteo: {error}\n"
+            "Without --fetch-weather the forecast uses the readings alone."
+        ) from error
+
+
 def _percent(chance: float) -> str:
     """Whole percent, without ever printing 0% or 100% for something that is not certain."""
     if chance < 0.01:
@@ -160,12 +173,17 @@ def forecast(
     weather: Annotated[
         Path | None, typer.Option(help="Hourly weather in the format `download` writes")
     ] = None,
+    fetch_weather: Annotated[
+        bool, typer.Option("--fetch-weather", help="Look the weather up at Open-Meteo instead")
+    ] = False,
     model: Path = DEFAULT_MODEL,
     coverage: Annotated[float, typer.Option(min=0.5, max=0.95, help="Share of days inside")] = 0.8,
     as_json: Annotated[bool, typer.Option("--json", help="One JSON object, for a script")] = False,
 ) -> None:
     """Forecast tomorrow from your own hourly readings, as of the latest 6 pm in the file."""
     _known(city)
+    if weather and fetch_weather:
+        raise _fail("use either --weather or --fetch-weather")
     for path in (readings, *([weather] if weather else [])):
         if not path.exists():
             raise _fail(f"{path} not found")
@@ -174,6 +192,8 @@ def forecast(
     pm = _read(data.load_readings, readings)
     past_weather = _read(data.load_weather, weather) if weather else None
     try:
+        if fetch_weather:
+            past_weather = _look_up_weather(pm, city)
         rows = features.latest(pm, past_weather, city)
         result = joblib.load(model).forecast(rows, coverage).iloc[0]
     except data.DataError as error:

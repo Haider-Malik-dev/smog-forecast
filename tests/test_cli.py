@@ -1,5 +1,7 @@
 import json
+from urllib.parse import parse_qs, urlsplit
 
+import pandas as pd
 import pytest
 from typer.testing import CliRunner
 
@@ -74,6 +76,39 @@ def test_weather_from_another_time_is_not_ignored_in_silence(workspace, tmp_path
     assert "was not used" not in right.stderr
     assert "weather_lahore.csv has nothing for the day before" in wrong.stderr
     assert wrong.stdout == runner.invoke(app, args).stdout
+
+
+def test_weather_can_be_looked_up_for_the_right_days(workspace, monkeypatch):
+    folder, model = workspace
+    asked = []
+
+    def answer(url, tries=4):
+        asked.append(parse_qs(urlsplit(url).query))
+        hourly = pd.read_csv(folder / "weather_lahore.csv")
+        hourly = hourly[hourly["time"].between("2024-03-28", "2024-04-01")]
+        return json.dumps({"hourly": hourly.to_dict("list")}).encode()
+
+    monkeypatch.setattr(data, "_get", answer)
+    args = ["forecast", str(folder / "pm25_lahore.csv"), "--city", "lahore", "--model", str(model)]
+    looked_up = runner.invoke(app, [*args, "--fetch-weather"])
+    assert looked_up.exit_code == 0, looked_up.output
+    assert (asked[0]["start_date"], asked[0]["end_date"]) == (["2024-03-28"], ["2024-03-31"])
+    assert asked[0]["latitude"] == [str(data.STATIONS["lahore"].latitude)]
+    from_file = runner.invoke(app, [*args, "--weather", str(folder / "weather_lahore.csv")])
+    assert looked_up.stdout == from_file.stdout != runner.invoke(app, args).stdout
+
+
+def test_a_failed_weather_lookup_says_how_to_go_on(workspace, monkeypatch):
+    def offline(url, tries=4):
+        raise ConnectionResetError("connection lost")
+
+    monkeypatch.setattr(data, "_get", offline)
+    folder, model = workspace
+    args = ["forecast", str(folder / "pm25_lahore.csv"), "--city", "lahore", "--model", str(model)]
+    result = runner.invoke(app, [*args, "--fetch-weather"])
+    assert result.exit_code == 2
+    assert "no weather from Open-Meteo: connection lost" in result.stderr
+    assert "readings alone" in result.stderr
 
 
 def test_unknown_city_lists_the_known_ones(workspace):

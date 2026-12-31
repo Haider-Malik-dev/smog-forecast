@@ -64,6 +64,7 @@ smogcast download                    # readings and weather, about 7,400 small f
 smogcast evaluate                    # the tables above
 smogcast train
 smogcast forecast my_sensor.csv --city lahore
+smogcast forecast my_sensor.csv --city lahore --fetch-weather
 smogcast figure
 pytest                               # invented readings, no download
 ```
@@ -78,9 +79,12 @@ lahore, 2024-12-19: about 292 ug/m3 PM2.5, 80% range 198 to 442 (hazardous)
 chance of a very unhealthy day or worse: over 99%
 ```
 
-`--weather` accepts hourly weather in the format `download` writes. Without it the model falls back
-on the readings and the season, which the last row of the first table measures. A warning tells you when the forecast is for a day that has already
-passed, as in this example, and when the weather file does not cover the day before it.
+`--fetch-weather` looks up the weather of the evening and the three days before at Open-Meteo. Only
+the dates and the coordinates of the city are sent, never your readings. `--weather` takes a file
+instead, in the format `download` writes. Without either the model falls back on the readings and the
+season, which the last row of the first table measures. A warning tells you when the forecast is for
+a day that has already passed, as in this example, and when the weather file does not cover the day
+before it.
 
 With `--json` the same forecast is one object for a script. The chance is a number there, so you can
 warn at 33% or any other level from the table above:
@@ -114,7 +118,8 @@ warn at 33% or any other level from the table above:
 - The four monitors stopped publishing to this archive in March 2025, so there is no live feed here.
   Bring your own readings.
 - One monitor per city. Air across town can be quite different.
-- Weather is reanalysis up to 6 pm. Adding a real forecast for the next day is the first thing I
+- Weather is reanalysis up to 6 pm. That takes days to appear, so for this week Open-Meteo answers
+  from other weather models, and I have not measured what that costs. Adding a real forecast for the next day is the first thing I
   would try, since wind and rain tomorrow decide much of the error.
 - Settings were chosen once and not tuned.
 - This is a study, not a health service. Follow the official advice where you live.

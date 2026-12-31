@@ -110,7 +110,8 @@ def download_readings(station: Station, dest: Path, workers: int = 16) -> Path:
     return _write(pd.DataFrame(rows, columns=["datetime", "value"]), dest)
 
 
-def download_weather(station: Station, start: str, end: str, dest: Path) -> Path:
+def fetch_weather(station: Station, start: str, end: str) -> pd.DataFrame:
+    """Hourly weather for whole days in local time. The archive reaches up to today."""
     query = {
         "latitude": station.latitude,
         "longitude": station.longitude,
@@ -120,7 +121,11 @@ def download_weather(station: Station, start: str, end: str, dest: Path) -> Path
         "timezone": TIMEZONE,
     }
     body = _get(WEATHER + "?" + urllib.parse.urlencode(query))
-    return _write(pd.DataFrame(json.loads(body)["hourly"]), dest)
+    return pd.DataFrame(json.loads(body)["hourly"])
+
+
+def download_weather(station: Station, start: str, end: str, dest: Path) -> Path:
+    return _write(fetch_weather(station, start, end), dest)
 
 
 def _write(frame: pd.DataFrame, dest: Path) -> Path:
@@ -174,9 +179,12 @@ def load_readings(path: Path) -> pd.Series:
 
 
 def load_weather(path: Path) -> pd.DataFrame:
-    frame = pd.read_csv(path)
+    return hourly_weather(pd.read_csv(path))
+
+
+def hourly_weather(frame: pd.DataFrame) -> pd.DataFrame:
     missing = {"time", *WEATHER_COLUMNS} - set(frame.columns)
     if missing:
         raise DataError(f"missing columns: {', '.join(sorted(missing))}")
-    index = pd.to_datetime(frame.pop("time")).dt.tz_localize(TIMEZONE)
+    index = pd.to_datetime(frame["time"]).dt.tz_localize(TIMEZONE)
     return frame[WEATHER_COLUMNS].set_index(index)
