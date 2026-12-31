@@ -182,6 +182,41 @@
         "lahore": 36.019496893398085,
         "peshawar": 23.344584897609973
       }
+    },
+    {
+      "model": "gradient boosting, weather file left out",
+      "calibration_mae": 18.866220809957397,
+      "mae": 21.376496575396352,
+      "rmse": 36.765516562495286,
+      "bias": -1.0334148365103584,
+      "smog_mae": 31.659371268572745,
+      "coverage": 0.7984189723320159,
+      "smog_coverage": 0.796583850931677,
+      "width": 74.51951488087006,
+      "brier": 0.04912958437907107,
+      "alerts": {
+        "more_likely_than_not": {
+          "bad_days": 266,
+          "warned": 245,
+          "caught": 211,
+          "recall": 0.793233082706767,
+          "precision": 0.8612244897959184
+        },
+        "cautious": {
+          "bad_days": 266,
+          "warned": 288,
+          "caught": 230,
+          "recall": 0.8646616541353384,
+          "precision": 0.7986111111111112
+        }
+      },
+      "caught_with_equal_warnings": 222,
+      "city_mae": {
+        "islamabad": 12.119982745879765,
+        "karachi": 12.096379410961262,
+        "lahore": 37.52848197898206,
+        "peshawar": 23.21284431272517
+      }
     }
   ],
   "mae_gain_over_baseline_95pct": {
@@ -200,6 +235,10 @@
     "gradient boosting": [
       1.4388113539916778,
       4.571444588185148
+    ],
+    "gradient boosting, weather file left out": [
+      0.9549342682333949,
+      3.7330336324185405
     ]
   },
   "weather_gain_95pct": [

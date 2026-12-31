@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 
 from smogcast.data import DataError
+from smogcast.features import WEATHER_FEATURES
 from smogcast.models import (
     ALERT_LEVEL,
     BoostedModel,
@@ -102,6 +103,9 @@ CANDIDATES = {
     "gradient boosting": BoostedModel,
 }
 BASELINE = "same as the last 24 hours"
+CHOSEN = "gradient boosting"
+# The model that `smogcast train` saves, given readings and no weather, as `forecast` allows.
+BLANK_WEATHER = "gradient boosting, weather file left out"
 
 
 def evaluate(table: pd.DataFrame, coverage: float = 0.8) -> dict:
@@ -116,10 +120,13 @@ def evaluate(table: pd.DataFrame, coverage: float = 0.8) -> dict:
         "models": [],
     }
     bad_days = int(np.sum(np.round(actual, 1) > ALERT_LEVEL))
+    fitted = {name: fit_forecaster(make, before, calibration) for name, make in CANDIDATES.items()}
+    runs = [(name, name, test) for name in CANDIDATES]
+    runs.append((BLANK_WEATHER, CHOSEN, test.assign(**dict.fromkeys(WEATHER_FEATURES, np.nan))))
     forecasts = {}
-    for name, make in CANDIDATES.items():
-        forecaster = fit_forecaster(make, before, calibration)
-        middle = forecasts[name] = forecaster.model.predict(test)
+    for name, candidate, rows in runs:
+        make, forecaster = CANDIDATES[candidate], fitted[candidate]
+        middle = forecasts[name] = forecaster.model.predict(rows)
         cities = test["city"].to_numpy()
         pairs = list(zip(cities, middle, strict=True))
         ranges = np.array([forecaster.spread.interval(c, m, coverage) for c, m in pairs])
@@ -154,7 +161,7 @@ def evaluate(table: pd.DataFrame, coverage: float = 0.8) -> dict:
     report["weather_gain_95pct"] = compare_mae(
         actual,
         forecasts["gradient boosting, no weather"],
-        forecasts["gradient boosting"],
+        forecasts[CHOSEN],
         test.index,
     )
     return report

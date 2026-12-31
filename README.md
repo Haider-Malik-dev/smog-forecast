@@ -20,10 +20,14 @@ fitted on. PM2.5 in µg/m³.
 | Ridge regression | 21.63 | 32.74 |
 | Gradient boosting, no weather | 21.43 | 32.08 |
 | Gradient boosting | 20.68 | 31.18 |
+| Gradient boosting, weather file left out | 21.38 | 31.66 |
 
 - **The gain is real and modest.** Boosting cuts the average error of "same as today" by 13%. The
   95% interval for the difference is 1.44 to 4.57 µg/m³, resampling whole weeks because smog
   episodes last for days.
+- **The weather is worth 0.7 µg/m³.** The last row is what `forecast` does without a weather file: the
+  same model, with those inputs empty. That is as good as a model that never saw any weather, still
+  10% below "same as today", and its range contains 79.8% of days.
 - **Ridge regression does not clearly beat the simple rule.** Its interval, -0.29 to 3.93, includes
   zero.
 - **The range holds.** It is meant to contain 80% of days and contains 82.3%, and 81.5% in the smog
@@ -75,7 +79,7 @@ chance of a very unhealthy day or worse: over 99%
 ```
 
 `--weather` accepts hourly weather in the format `download` writes. Without it the model falls back
-on the readings and the season. A warning tells you when the forecast is for a day that has already
+on the readings and the season, which the last row of the first table measures. A warning tells you when the forecast is for a day that has already
 passed, as in this example, and when the weather file does not cover the day before it.
 
 With `--json` the same forecast is one object for a script. The chance is a number there, so you can
