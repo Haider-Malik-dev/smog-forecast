@@ -15,21 +15,21 @@ fitted on. PM2.5 in µg/m³.
 
 | Forecast | Average error | October to February |
 | --- | --- | --- |
-| Usual for the time of year | 29.93 | 46.74 |
+| Usual for the time of year | 29.96 | 46.76 |
 | Same as the last 24 hours | 23.70 | 34.96 |
 | Ridge regression | 21.63 | 32.74 |
-| Gradient boosting, no weather | 21.54 | 32.24 |
-| Gradient boosting | 20.76 | 31.33 |
+| Gradient boosting, no weather | 21.43 | 32.08 |
+| Gradient boosting | 20.68 | 31.18 |
 
-- **The gain is real and modest.** Boosting cuts the average error of "same as today" by 12%. The
-  95% interval for the difference is 1.37 to 4.47 µg/m³, resampling whole weeks because smog
+- **The gain is real and modest.** Boosting cuts the average error of "same as today" by 13%. The
+  95% interval for the difference is 1.44 to 4.57 µg/m³, resampling whole weeks because smog
   episodes last for days.
-- **Ridge regression does not clearly beat the simple rule.** Its interval, -0.27 to 3.92, includes
+- **Ridge regression does not clearly beat the simple rule.** Its interval, -0.29 to 3.93, includes
   zero.
-- **The range holds.** It is meant to contain 80% of days and contains 81.8%, and 80.7% in the smog
+- **The range holds.** It is meant to contain 80% of days and contains 82.3%, and 81.5% in the smog
   months.
 - **It trails sudden jumps.** On 14 November 2024 Lahore measured 621 µg/m³, more than any day in
-  the training data. The forecast was 335 with a range up to 514.
+  the training data. The forecast was 343 with a range up to about 520.
 
 ## Warnings: where the simple rule is better
 
@@ -39,14 +39,15 @@ A family wants to be warned before a very unhealthy day (above 125.4 µg/m³). T
 | Warn when the chance is | Forecast | Warnings | Days caught | False alarms |
 | --- | --- | --- | --- | --- |
 | at least 50% | Same as the last 24 hours | 274 | 222 | 52 |
-| at least 50% | Gradient boosting | 235 | 207 | 28 |
+| at least 50% | Gradient boosting | 237 | 208 | 29 |
 | at least 33% | Same as the last 24 hours | 334 | 242 | 92 |
-| at least 33% | Gradient boosting | 278 | 229 | 49 |
+| at least 33% | Gradient boosting | 283 | 229 | 54 |
 
-The model is more careful, so at the same threshold it catches fewer bad days and raises about half
-as many false alarms. I added the 33% row after seeing the first two. If every forecast may warn
-exactly 266 times, boosting catches 225 days and the simple rule 217. Someone for whom a missed day
-is far worse than a needless warning should warn at a low chance, whichever forecast they use.
+The model is more careful, so at the same threshold it catches fewer bad days and raises a little
+over half as many false alarms. I added the 33% row after seeing the first two. If every forecast
+may warn exactly 266 times, boosting catches 223 days and the simple rule 217. Someone for whom a
+missed day is far worse than a needless warning should warn at a low chance, whichever forecast they
+use.
 
 ## Usage
 
@@ -69,7 +70,7 @@ If the connection drops, run `download` again: it goes on with the first file th
 forecasts the day after the latest 6 pm in the file:
 
 ```
-lahore, 2024-12-19: about 291 ug/m3 PM2.5, 80% range 196 to 439 (hazardous)
+lahore, 2024-12-19: about 292 ug/m3 PM2.5, 80% range 198 to 442 (hazardous)
 chance of a very unhealthy day or worse: over 99%
 ```
 
@@ -81,7 +82,7 @@ With `--json` the same forecast is one object for a script. The chance is a numb
 warn at 33% or any other level from the table above:
 
 ```
-{"day": "2024-12-19", "city": "lahore", "pm25": 291.2, "low": 196.2, "high": 438.7, "band": "hazardous", "chance_very_unhealthy": 0.997, "coverage": 0.8, "issued": "2024-12-18T18:00:00+05:00"}
+{"day": "2024-12-19", "city": "lahore", "pm25": 292.2, "low": 198.5, "high": 441.7, "band": "hazardous", "chance_very_unhealthy": 0.997, "coverage": 0.8, "issued": "2024-12-18T18:00:00+05:00"}
 ```
 
 ## How it works
@@ -94,8 +95,9 @@ warn at 33% or any other level from the table above:
 | `evaluate.py` | Split by time, errors, warnings, and intervals from resampled weeks |
 
 - **Nothing after 6 pm is used.** A test overwrites every later reading and weather value and checks
-  that no input changes. Feeding in the weather of the day being forecast would be easy, but nobody
-  has it the evening before.
+  that no input changes. That includes the check for a stuck monitor: a value repeated since 4 pm
+  counts as stuck only for the evenings after the sixth hour. Feeding in the weather of the day
+  being forecast would be easy, but nobody has it the evening before.
 - **The models learn the change, not the level.** Trees cannot predict a value higher than any they
   were
   trained on, and the test period has a day worse than any in training. Learning tomorrow relative

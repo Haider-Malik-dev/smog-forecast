@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 
 from smogcast import features
-from smogcast.data import DataError
+from smogcast.data import DataError, hourly_readings
 from tests.conftest import make_readings, make_weather
 
 
@@ -25,6 +25,26 @@ def test_nothing_after_six_pm_reaches_the_features(pm):
     pd.testing.assert_series_equal(before, changed.loc[day, features.FEATURES])
     # The same change must show up a day later, or this test would pass on constant features.
     assert changed.loc[day + pd.Timedelta(days=1), "pm_high"] == 999.0
+
+
+def test_a_monitor_that_sticks_overnight_is_not_noticed_early(pm):
+    evening = pd.Timestamp("2024-01-19 18:00", tz=pm.index.tz)
+    stuck = pm.copy()
+    stuck[(pm.index >= evening - pd.Timedelta(hours=3)) & (pm.index < evening)] = 70.0
+    later = stuck.copy()
+    later[(pm.index >= evening) & (pm.index < evening + pd.Timedelta(hours=9))] = 70.0
+
+    def inputs(readings, day):
+        raw = readings.rename("value").rename_axis("datetime").reset_index()
+        hourly = hourly_readings(raw.assign(datetime=raw["datetime"].map(lambda t: t.isoformat())))
+        return features.build(hourly, None, "lahore").loc[day, features.PM_FEATURES]
+
+    pd.testing.assert_series_equal(inputs(later, "2024-01-20"), inputs(stuck, "2024-01-20"))
+    # By the next evening the run is known, and its night hours are gone.
+    night = later.mask((pm.index >= evening) & (pm.index < evening + pd.Timedelta(hours=9)))
+    assert inputs(later, "2024-01-21")["pm_24h"] == pytest.approx(
+        night[night.index >= evening].iloc[:24].mean()
+    )
 
 
 def test_the_hour_before_six_pm_does_reach_them(pm):

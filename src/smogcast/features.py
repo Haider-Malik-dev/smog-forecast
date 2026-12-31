@@ -5,9 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from smogcast.data import DataError
-
-ISSUE_HOUR = 18
+from smogcast.data import ISSUE_HOUR, DataError
 
 # A daily mean from fewer hours than this can miss the night, when smog is at its worst.
 MIN_HOURS = 18

@@ -38,6 +38,9 @@ LOWEST, HIGHEST = 0.0, 1985.0
 # A monitor that repeats one value for this many hours is stuck, not measuring still air.
 STUCK_HOURS = 6
 
+# The local hour at which a forecast is made.
+ISSUE_HOUR = 18
+
 
 class DataError(ValueError):
     """The input cannot be used for a forecast, with a message that says why."""
@@ -129,9 +132,16 @@ def _write(frame: pd.DataFrame, dest: Path) -> Path:
 
 
 def _blank_stuck(hourly: pd.Series) -> pd.Series:
+    """Blank the runs of one repeated value, each hour judged by the first 6 pm after it.
+
+    Three equal hours before 6 pm may turn out to be the start of a long run, but nobody knows
+    that when the forecast is made, so they stay.
+    """
     run = (hourly != hourly.shift()).cumsum()
-    length = hourly.groupby(run).transform("size")
-    return hourly.where((length < STUCK_HOURS) | hourly.isna())
+    evenings = (hourly.index.hour == ISSUE_HOUR).cumsum()
+    so_far = hourly.groupby(run).cumcount() + 1
+    known = so_far.groupby([run, evenings]).transform("max")
+    return hourly.where((known < STUCK_HOURS) | hourly.isna())
 
 
 def hourly_readings(raw: pd.DataFrame) -> pd.Series:
