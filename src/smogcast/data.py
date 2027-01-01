@@ -123,8 +123,10 @@ def fetch_weather(station: Station, start: str, end: str) -> pd.DataFrame:
         "end_date": end,
         "timezone": TIMEZONE,
     }
-    body = _get(WEATHER + "?" + urllib.parse.urlencode(query))
-    return pd.DataFrame(json.loads(body)["hourly"])
+    answer = json.loads(_get(WEATHER + "?" + urllib.parse.urlencode(query)))
+    if "hourly" not in answer:
+        raise DataError(answer.get("reason", "the answer holds no weather"))
+    return pd.DataFrame(answer["hourly"])
 
 
 def download_weather(station: Station, start: str, end: str, dest: Path) -> Path:
@@ -213,5 +215,13 @@ def hourly_weather(frame: pd.DataFrame) -> pd.DataFrame:
     missing = {"time", *WEATHER_COLUMNS} - set(frame.columns)
     if missing:
         raise DataError(f"missing columns: {', '.join(sorted(missing))}")
-    index = pd.to_datetime(frame["time"]).dt.tz_localize(TIMEZONE)
-    return frame[WEATHER_COLUMNS].set_index(index)
+    try:
+        index = pd.to_datetime(frame["time"], format="ISO8601")
+        # Without an offset the time is local, which is how Open-Meteo answers `fetch_weather`.
+        local = index.dt.tz is None
+        index = index.dt.tz_localize(TIMEZONE) if local else index.dt.tz_convert(TIMEZONE)
+    except (ValueError, AttributeError) as error:  # the latter for a mix of offsets
+        raise DataError(f"time must be ISO 8601, one offset throughout: {error}") from error
+    # Words such as "none" become gaps, as they do in the readings.
+    values = frame[WEATHER_COLUMNS].apply(pd.to_numeric, errors="coerce")
+    return values.set_index(index)

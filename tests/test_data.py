@@ -142,6 +142,33 @@ def test_archive_listing_follows_every_page(monkeypatch):
     assert "continuation-token=x%26y%3D" in urls[1]
 
 
+def weather(times, **cells):
+    return pd.DataFrame({"time": times, **dict.fromkeys(data.WEATHER_COLUMNS, 1.0), **cells})
+
+
+@pytest.mark.parametrize(
+    "stamp", ["2024-12-18T17:00", "2024-12-18 17:00:00+05:00", "2024-12-18T12:00Z"]
+)
+def test_weather_times_mean_the_same_hour_with_or_without_an_offset(stamp):
+    hourly = data.hourly_weather(weather([stamp]))
+    assert hourly.index[0] == pd.Timestamp("2024-12-18T17:00+05:00")
+    assert hourly.index[0].hour == 17
+
+
+def test_words_in_the_weather_become_gaps():
+    hourly = data.hourly_weather(weather(["2024-12-18T17:00"], precipitation="none"))
+    assert hourly["precipitation"].isna().all()
+    assert hourly["temperature_2m"].tolist() == [1.0]
+
+
+@pytest.mark.parametrize(
+    "times", [["yesterday"], ["2024-12-18T17:00+05:00", "2024-12-18T17:00+04:00"]]
+)
+def test_weather_times_that_cannot_be_read_are_refused(times):
+    with pytest.raises(DataError, match="time must be ISO 8601"):
+        data.hourly_weather(weather(times))
+
+
 def test_weather_must_have_every_column(tmp_path):
     path = tmp_path / "w.csv"
     pd.DataFrame({"time": ["2024-01-01T00:00"], "temperature_2m": [np.nan]}).to_csv(path)

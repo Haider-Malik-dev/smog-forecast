@@ -80,7 +80,8 @@ def _look_up_weather(pm: pd.Series, city: str) -> pd.DataFrame:
     first, last = ((evening - pd.Timedelta(days=n)).date().isoformat() for n in (3, 0))
     try:
         return data.hourly_weather(data.fetch_weather(data.STATIONS[city], first, last))
-    except (OSError, HTTPException) as error:
+    # The sign-in page of a hotel network, for one, is an answer but not JSON.
+    except (OSError, HTTPException, ValueError) as error:
         raise _fail(
             f"no weather from Open-Meteo: {error}\n"
             "Without --fetch-weather the forecast uses the readings alone."

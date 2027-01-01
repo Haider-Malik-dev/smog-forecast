@@ -113,6 +113,17 @@ def test_a_failed_weather_lookup_says_how_to_go_on(workspace, monkeypatch):
     assert "readings alone" in result.stderr
 
 
+@pytest.mark.parametrize("answer", [b"<html>Sign in</html>", b'{"reason": "busy"}', b"{}"])
+def test_an_answer_that_is_not_weather_is_no_traceback(workspace, monkeypatch, answer):
+    monkeypatch.setattr(data, "_get", lambda url, tries=4: answer)
+    folder, model = workspace
+    args = ["forecast", str(folder / "pm25_lahore.csv"), "--city", "lahore", "--model", str(model)]
+    result = runner.invoke(app, [*args, "--fetch-weather"])
+    assert result.exit_code == 2
+    assert result.stderr.startswith("no weather from Open-Meteo: ")
+    assert "readings alone" in result.stderr
+
+
 def test_unknown_city_lists_the_known_ones(workspace):
     folder, model = workspace
     args = ["forecast", str(folder / "pm25_lahore.csv"), "--city", "multan", "--model", str(model)]

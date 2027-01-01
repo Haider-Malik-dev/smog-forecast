@@ -82,10 +82,10 @@ chance of a very unhealthy day or worse: over 99%
 
 `--fetch-weather` looks up the weather of the evening and the three days before at Open-Meteo. Only
 the dates and the coordinates of the city are sent, never your readings. `--weather` takes a file
-instead, in the format `download` writes. Without either the model falls back on the readings and the
-season, which the last row of the first table measures. A warning tells you when the forecast is for
-a day that has already passed, as in this example, and when the weather file does not cover the day
-before it.
+instead, in the format `download` writes, with times in local time or with an offset. Without either
+the model falls back on the readings and the season, which the last row of the first table measures.
+A warning tells you when the forecast is for a day that has already passed, as in this example, and
+when the weather file does not cover the day before it.
 
 Readings from the future are refused, because then every hour is off: local time written with a `Z`
 is the usual reason. Those from before 2000, when a sensor has lost its clock, are left out.
