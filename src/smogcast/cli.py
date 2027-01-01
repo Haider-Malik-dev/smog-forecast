@@ -41,9 +41,10 @@ def _today() -> str:
     return pd.Timestamp.now(data.TIMEZONE).date().isoformat()
 
 
-def _known(city: str) -> None:
-    if city not in data.STATIONS:
+def _known(city: str) -> str:
+    if city.lower() not in data.STATIONS:
         raise _fail(f"unknown city {city}; choose from {', '.join(data.STATIONS)}")
+    return city.lower()
 
 
 def _read(load, path: Path):
@@ -161,7 +162,7 @@ def figure(
     """Draw forecasts against measurements for one episode. Needs matplotlib, see the README."""
     from smogcast.figure import draw
 
-    _known(city)
+    city = _known(city)
     # Named after what it shows, so another episode does not replace the one in the README.
     out = out or Path("reports") / f"{city}_{first:%B_%Y}.png".lower()
     days = (day.date().isoformat() for day in (first, last))
@@ -202,7 +203,7 @@ def forecast(
     as_json: Annotated[bool, typer.Option("--json", help="One JSON object, for a script")] = False,
 ) -> None:
     """Forecast tomorrow from your own hourly readings, as of the latest 6 pm in the file."""
-    _known(city)
+    city = _known(city)
     if weather and fetch_weather:
         raise _fail("use either --weather or --fetch-weather")
     for path in (readings, *([weather] if weather else [])):
@@ -220,6 +221,12 @@ def forecast(
         raise _fail(str(error)) from error
     if weather and rows[features.WEATHER_FEATURES].isna().all(axis=None):
         _warn(f"{weather} has nothing for the day before this forecast, so it was not used")
+    hours = features.hours_measured(pm, rows.index[0])
+    if hours < features.MIN_HOURS:
+        _warn(
+            f"only {hours} of the 24 hours before this forecast have a reading. "
+            "Without the nights, when smog is at its worst, it tends to be too low"
+        )
     if result.day < _today():
         evening = rows.index[0] - pd.Timedelta(days=1)
         _warn(f"this day has passed; the last usable 6 pm in the file is on {evening:%Y-%m-%d}")

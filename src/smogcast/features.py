@@ -43,6 +43,12 @@ def _trailing(series: pd.Series, hours: int, how: str, skip: int = 0) -> pd.Seri
     return getattr(window, how)()
 
 
+def hours_measured(pm: pd.Series, day: pd.Timestamp) -> int:
+    """How many of the 24 hours before the forecast for `day` have a reading."""
+    evening = day - pd.Timedelta(hours=24 - ISSUE_HOUR)
+    return int(pm[(pm.index >= evening - pd.Timedelta(days=1)) & (pm.index < evening)].count())
+
+
 def _pm_features(pm: pd.Series) -> pd.DataFrame:
     return pd.DataFrame(
         {

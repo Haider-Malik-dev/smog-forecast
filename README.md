@@ -84,8 +84,9 @@ chance of a very unhealthy day or worse: over 99%
 the dates and the coordinates of the city are sent, never your readings. `--weather` takes a file
 instead, in the format `download` writes, with times in local time or with an offset. Without either
 the model falls back on the readings and the season, which the last row of the first table measures.
-A warning tells you when the forecast is for a day that has already passed, as in this example, and
-when the weather file does not cover the day before it.
+A warning tells you when the forecast is for a day that has already passed, as in this example, when
+the weather file does not cover the day before it, and when fewer than 18 of the 24 hours before it
+have a reading.
 
 Readings from the future are refused, because then every hour is off: local time written with a `Z`
 is the usual reason. Those from before 2000, when a sensor has lost its clock, are left out.
@@ -122,6 +123,9 @@ warn at 33% or any other level from the table above:
 - The four monitors stopped publishing to this archive in March 2025, so there is no live feed here.
   Bring your own readings.
 - One monitor per city. Air across town can be quite different.
+- A sensor that is off at night misses the worst hours. With the readings from 7 pm to 5 am taken out
+  of the test period, and no weather file, forecasts were 6.2 µg/m³ too low on average instead of 1.0,
+  and the average error rose from 21.7 to 22.4 on the same 1,126 city days.
 - Weather is reanalysis up to 6 pm. That takes days to appear, so for this week Open-Meteo answers
   from other weather models, and I have not measured what that costs. Adding a real forecast for the next day is the first thing I
   would try, since wind and rain tomorrow decide much of the error.

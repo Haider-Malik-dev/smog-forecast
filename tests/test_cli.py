@@ -69,6 +69,19 @@ def test_a_forecast_for_a_day_that_has_passed_says_so(workspace, monkeypatch, to
     assert "2024-03-31" in result.stderr or not warned
 
 
+def test_a_sensor_that_is_off_at_night_gets_a_warning(workspace, tmp_path):
+    model = workspace[1]
+    pm = make_readings("2024-03-01", "2024-03-31 23:00")
+    for name, kept in (("whole", range(24)), ("days", range(6, 20)), ("short", range(1, 24))):
+        write(tmp_path, "lahore", pm.where(pm.index.hour.isin(kept)))
+        path = (tmp_path / "pm25_lahore.csv").replace(tmp_path / f"{name}.csv")
+        args = ["forecast", str(path), "--city", "lahore", "--model", str(model)]
+        result = runner.invoke(app, args)
+        assert result.exit_code == 0, result.output
+        assert ("only 14 of the 24 hours" in result.stderr) is (name == "days")
+        assert ("of the 24 hours" in result.stderr) is (name == "days")
+
+
 def test_weather_from_another_time_is_not_ignored_in_silence(workspace, tmp_path):
     folder, model = workspace
     write(tmp_path, "lahore", make_readings("2023-03-01", "2023-03-31 23:00"))
@@ -122,6 +135,14 @@ def test_an_answer_that_is_not_weather_is_no_traceback(workspace, monkeypatch, a
     assert result.exit_code == 2
     assert result.stderr.startswith("no weather from Open-Meteo: ")
     assert "readings alone" in result.stderr
+
+
+def test_a_city_can_be_written_with_a_capital(workspace):
+    folder, model = workspace
+    args = ["forecast", str(folder / "pm25_lahore.csv"), "--city", "Lahore", "--model", str(model)]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert result.stdout.startswith("lahore, 2024-04-01: about")
 
 
 def test_unknown_city_lists_the_known_ones(workspace):
