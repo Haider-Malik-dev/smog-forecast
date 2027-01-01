@@ -159,13 +159,21 @@ def _blank_stuck(hourly: pd.Series) -> pd.Series:
 def hourly_readings(raw: pd.DataFrame) -> pd.Series:
     """One value per hour in local time. Failed, impossible and stuck readings become gaps.
 
-    Readings from before 2000 are left out, and one from the future is refused.
+    Readings from before 2000 are left out, and one from the future is refused. With a column
+    `parameter` only the rows for PM2.5 count.
     """
     missing = {"datetime", "value"} - set(raw.columns)
     if missing:
         raise DataError(f"missing columns: {', '.join(sorted(missing))}")
     if raw.empty:
         raise DataError("the file has no readings")
+    # A file from OpenAQ holds everything the sensor measures, one below the other.
+    if "parameter" in raw:
+        kinds = raw["parameter"].astype(str)
+        raw = raw[kinds.str.lower().str.replace(".", "", regex=False) == "pm25"]
+        if raw.empty:
+            others = ", ".join(sorted(set(kinds)))
+            raise DataError(f"no pm25 in the column parameter, only {others}")
     # Pandas would take a local time without an offset for UTC and move the day by five hours.
     text = raw["datetime"].astype(str)
     bare = ~text.str.contains(r"[T ]\d{2}.*(?:Z|[+-]\d{2}(?::?\d{2})?)$")

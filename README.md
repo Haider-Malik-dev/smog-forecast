@@ -72,7 +72,8 @@ pytest                               # invented readings, no download
 If the connection drops, run `download` again: it goes on with the first file that is missing.
 
 `forecast` takes any CSV with hourly `datetime` (ISO 8601 with an offset) and `value` columns, and
-forecasts the day after the latest 6 pm in the file:
+forecasts the day after the latest 6 pm in the file. A file from OpenAQ works as it is: it may list
+PM10, temperature and humidity as well, and only the rows with the `parameter` pm25 are used.
 
 ```
 lahore, 2024-12-19: about 292 ug/m3 PM2.5, 80% range 198 to 442 (hazardous)

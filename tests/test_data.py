@@ -69,6 +69,18 @@ def test_readings_of_a_sensor_without_a_clock_are_left_out(lost):
         hourly_readings(messy.head(1))
 
 
+def test_other_things_a_sensor_measures_are_not_mixed_in():
+    air = raw([180.0, 190.0]).assign(parameter="pm25")
+    others = [
+        raw([value] * 2).assign(parameter=name)
+        for name, value in (("pm10", 300.0), ("temperature", 14.0), ("relativehumidity", 71.0))
+    ]
+    mixed = pd.concat([*others, air])
+    assert hourly_readings(mixed).tolist() == [180.0, 190.0]
+    with pytest.raises(DataError, match="only pm10, relativehumidity, temperature"):
+        hourly_readings(pd.concat(others))
+
+
 def test_duplicates_and_shuffled_rows_do_not_matter():
     frame = raw([50.0, 60.0, 70.0])
     messy = pd.concat([frame, frame.iloc[[1]]]).sample(frac=1, random_state=1)
